@@ -1,58 +1,10 @@
-name: Upload zip
-
-on:
-  push:
-    branches: [main]
-    paths: ['upload/*.zip']
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-concurrency:
-  group: upload-zip
-  cancel-in-progress: false
-
-jobs:
-  unpack:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
       - name: Unpack zip into repo
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          Z=$(ls -t upload/*.zip 2>/dev/null | head -n 1 || true)
-          if [ -z "$Z" ]; then echo "Walang zip sa upload/"; exit 0; fi
+          mkdir -p upload
+          gh release download assets -p 'xrayonly-main.zip' -D upload --clobber
+          Z=upload/xrayonly-main.zip
           echo "Zip: $Z"
-
-          rm -rf /tmp/x && mkdir /tmp/x
-          unzip -q "$Z" -d /tmp/x
-          rm -rf /tmp/x/__MACOSX
-
-          n=$(ls -A /tmp/x | wc -l)
-          first=$(ls -A /tmp/x | head -n 1)
-          if [ "$n" = 1 ] && [ -d "/tmp/x/$first" ]; then SRC="/tmp/x/$first"; else SRC=/tmp/x; fi
-
-          if [ ! -f "$SRC/setup1.sh" ]; then
-            echo "::error::Walang setup1.sh sa zip. Mukhang mali ang zip, walang binago."
-            exit 1
-          fi
-
-          rsync -a --delete \
-            --exclude='.git/' --exclude='.github/' --exclude='upload/' \
-            "$SRC"/ ./
-
-          rm -f upload/*.zip
-
-      - name: Commit and push
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "Walang pagbabago."
-          else
-            git commit -m "Upload from zip"
-            git push
-          fi
+          # ...ituloy ang natitira (rm -rf /tmp/x ... hanggang rsync)
