@@ -47,9 +47,21 @@ mkdir -p /etc/xray
 chown www-data.www-data /var/log/xray
 chmod +x /var/log/xray
 touch /var/log/xray/error.log
+touch /var/log/xray/access.log
 touch /var/log/xray/error2.log
 # logs were just created as root; xray runs as www-data (formerly done by install-release.sh)
 chown -R www-data:www-data /var/log/xray
+# access.log: kailangan ng trial panel (max-login + online counter). Naka-rotate sa 20MB.
+mkdir -p /etc/logrotate.d
+cat > /etc/logrotate.d/xray-access <<'EOT'
+/var/log/xray/access.log {
+    size 20M
+    rotate 1
+    copytruncate
+    missingok
+    notifempty
+}
+EOT
 # / / Ambil Xray Core Version Terbaru
 # Pull the compiled xray-core zip from our own GitHub release assets (no third-party
 # dependency at all). The zip is unpacked by hand: this script already writes
@@ -90,7 +102,7 @@ uuid=$(cat /proc/sys/kernel/random/uuid)
 cat > /etc/xray/config.json << END
 {
   "log" : {
-    "access": "none",
+    "access": "/var/log/xray/access.log",
     "error": "/var/log/xray/error.log",
     "loglevel": "warning"
   },
