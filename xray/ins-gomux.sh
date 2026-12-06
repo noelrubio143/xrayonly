@@ -69,6 +69,7 @@ var (
 	xhVlAddr   = "127.0.0.1:14017"
 	xhVmAddr   = "127.0.0.1:23457"
 	xhTrAddr   = "127.0.0.1:25433"
+	portalAddr = "127.0.0.1:8090" // trial portal: /api/lease + /api/account-token (app "Lease bug host", works with no data)
 
 	plainL *chanListener // cleartext HTTP (xray paths)  -> http.Server
 	tlsL   *chanListener // TLS + h2                     -> http.Server
@@ -186,7 +187,7 @@ func (s *certStore) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 
 func hasXrayPath(data []byte) bool {
 	l := bytes.ToLower(data)
-	for _, p := range []string{" /vless", " /vmess", " /trojan-ws", " /xhttp-"} {
+	for _, p := range []string{" /vless", " /vmess", " /trojan-ws", " /xhttp-", " /api/lease", " /api/account-token"} {
 		if bytes.Contains(l, []byte(p)) {
 			return true
 		}
@@ -286,6 +287,7 @@ func newXrayHandler() http.Handler {
 	}
 	vless, vmess, trojan := mk(vlessAddr), mk(vmessAddr), mk(trojanAddr)
 	xhVl, xhVm, xhTr := mk(xhVlAddr), mk(xhVmAddr), mk(xhTrAddr)
+	portal := mk(portalAddr)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
@@ -296,6 +298,8 @@ func newXrayHandler() http.Handler {
 			vmess.ServeHTTP(w, r)
 		case lp == "/trojan-ws":
 			trojan.ServeHTTP(w, r)
+		case lp == "/api/lease" || lp == "/api/account-token":
+			portal.ServeHTTP(w, r)
 		case strings.HasPrefix(p, "/xhttp-vless"):
 			xhVl.ServeHTTP(w, r)
 		case strings.HasPrefix(p, "/xhttp-vmess"):
