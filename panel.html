@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free Trial Account (Xray)</title>
+<style>
+:root{--bg:#f5f5f7;--card:#fff;--tx:#1d1d1f;--mut:#6e6e73;--ac:#f59e0b}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#1a1d24;--tx:#f2f2f2;--mut:#9a9aa3}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:24px 16px}
+.wrap{width:100%;max-width:420px}.card{background:var(--card);border-radius:16px;padding:20px;margin-bottom:16px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:0 0 8px}p{color:var(--mut);font-size:14px;margin:0 0 14px}
+input,select,button{width:100%;padding:12px;margin-bottom:10px;border-radius:10px;border:1px solid #8884;background:transparent;color:inherit;font-size:16px}
+select option{color:#000}
+button{background:var(--ac);border:0;color:#000;font-weight:600}button.del{background:#e5484d;color:#fff}
+button.alt{background:transparent;border:1px solid #8884;color:inherit;font-weight:500}
+.hp{position:absolute;left:-9999px}
+pre{text-align:left;background:#8881;padding:12px;border-radius:10px;font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:320px;overflow:auto;margin:8px 0}
+details{border:1px solid #8883;border-radius:10px;padding:8px 10px;margin-bottom:8px}
+summary{cursor:pointer;font-weight:600;font-size:14px}
+.row{display:flex;gap:8px}.row button{margin-bottom:0}
+.err{color:#e5484d;font-size:14px}.exp{color:var(--mut);font-size:13px;margin-bottom:8px}
+</style></head><body><div class="wrap">
+<div class="card"><h1>Free Trial Account</h1>
+<p>Each account is valid for 3 days. Create as many as you need. Each account works on up to 4 devices at the same time (Xray only: VLESS / VMess / Trojan); if it stays over the limit, the account is removed. Only you can see and delete your account on this device.</p>
+<input id="u" placeholder="Username (3-12 letters/numbers)" autocomplete="off">
+<select id="p"><option value="all">All (Xray)</option></select>
+<input class="hp" id="w" tabindex="-1" autocomplete="off">
+<button id="b">Create Trial</button><div id="e" class="err"></div></div>
+<div id="mine"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+async function post(url,obj){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(obj)});return [r.ok,await r.json()]}
+const NAMES={vmess:"VMess",vless:"VLESS",trojan:"Trojan","vmess-xhttp":"VMess XHTTP","vless-xhttp":"VLESS XHTTP","trojan-xhttp":"Trojan XHTTP"};
+function copy(t,btn){navigator.clipboard.writeText(t).then(()=>{const o=btn.textContent;btn.textContent="Copied";setTimeout(()=>btn.textContent=o,1200)}).catch(()=>{})}
+async function protocols(){
+  try{
+    const list=await (await fetch("/api/protocols")).json(); const s=$("p"); s.textContent="";
+    for(const p of list){const o=document.createElement("option");o.value=p.id;o.textContent=p.label+(p.available?"":" (not installed)");o.disabled=!p.available;s.append(o)}
+  }catch(e){}
+}
+async function load(){
+  const list=await (await fetch("/api/mine")).json(); const box=$("mine"); box.textContent="";
+  for(const a of list){
+    const c=document.createElement("div");c.className="card";
+    const h=document.createElement("h2");h.textContent=a.user.replace("trial_","");
+    const x=document.createElement("div");x.className="exp";x.textContent="Expires: "+a.expires;
+    c.append(h,x);
+    for(const part of a.parts){
+      const d=document.createElement("details");d.open=a.parts.length===1;
+      const sm=document.createElement("summary");sm.textContent=NAMES[part.label]||part.label;
+      const pre=document.createElement("pre");pre.textContent=part.text;
+      const cp=document.createElement("button");cp.textContent="Copy";cp.className="alt";cp.onclick=()=>copy(part.text,cp);
+      d.append(sm,pre,cp);c.append(d);
+    }
+    const row=document.createElement("div");row.className="row";
+    if(a.parts.length>1){const all=document.createElement("button");all.textContent="Copy all";all.onclick=()=>copy(a.text,all);row.append(all)}
+    if(row.children.length){row.style.marginBottom="10px";c.append(row)}
+    const del=document.createElement("button");del.textContent="Delete account";del.className="del";
+    del.onclick=async()=>{if(!confirm("Delete this account? This cannot be undone."))return;
+      const [ok,r]=await post("/api/delete",{user:a.user}); if(!ok)$("e").textContent=r.error; load();};
+    c.append(del);box.append(c);
+  }
+}
+$("b").onclick=async()=>{
+  $("e").textContent="";$("b").disabled=true;
+  try{const [ok,r]=await post("/api/trial",{username:$("u").value,protocol:$("p").value,website:$("w").value});
+    if(!ok)$("e").textContent=r.error; else $("u").value="";
+    await load();
+  }catch(e){$("e").textContent="Network error"}
+  $("b").disabled=false;
+};
+protocols();load();
+</script></body></html>
