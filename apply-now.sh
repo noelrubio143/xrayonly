@@ -14,6 +14,7 @@ dropin() { # service  oomadj  [extra lines...]
 dropin ssh 0 ; sed -i 's/OOMScoreAdjust=0/OOMScoreAdjust=-800/' /etc/systemd/system/ssh.service.d/restart.conf
 dropin xray -500
 dropin gomux -500
+dropin trial-portal 0
 dropin cron 0
 dropin vnstat 0
 

@@ -68,6 +68,20 @@ if [ "$(systemd-detect-virt)" == "openvz" ]; then
     exit 1
 fi
 
+# ===== PANEL_SECRET (subscriber gate ng trial panel) =====
+# Itatanong dito sa simula para tuloy-tuloy na ang install pagkatapos. Pwede ring ilagay na sa command:
+#   export PANEL_SECRET=...  -> hindi na magtatanong.
+if [ -z "${PANEL_SECRET:-}" ] && [ -t 0 ]; then
+    read -rp "PANEL_SECRET (kapareho ng sa Vercel, Enter = laktawan): " PANEL_SECRET
+fi
+PANEL_SECRET=$(printf '%s' "${PANEL_SECRET:-}" | tr -d '[:space:]')
+if [ -n "$PANEL_SECRET" ] && ! printf '%s' "$PANEL_SECRET" | grep -qE '^[A-Za-z0-9._-]{24,}$'; then
+    echo -e "${Yellow}[!] Maling PANEL_SECRET (24+ characters, letters/numbers/. _ - lang). Nilaktawan - i-type ang panelsub pagkatapos.${NC}"
+    PANEL_SECRET=""
+fi
+export PANEL_SECRET
+# =========================================================
+
 # Swap muna bago ang lahat ng install (pinakauna) -- para may swap na habang
 # nagko-compile ng gomux sa maliit na RAM (hal. 700 MB). Permanente (naka-fstab).
 # Nasa ilalim ito ng BACKUP block kaya buo pa ang orihinal na fstab sa backup.
@@ -151,6 +165,24 @@ gh_get https://raw.githubusercontent.com/noelrubio143/xrayonly/main/xray/ins-gom
 dos2unix ins-gomux.sh
 bash ins-gomux.sh
 
+# ===== Trial panel + panelsub (Xray only, kasama na sa full install) =====
+echo -e "${Blue}Installing trial panel + panelsub...${NC}"
+if gh_get https://raw.githubusercontent.com/noelrubio143/xrayonly/main/menu/panelsub.sh /usr/bin/panelsub \
+    && sed -i 's/\r$//' /usr/bin/panelsub && chmod +x /usr/bin/panelsub; then
+    :
+else
+    echo -e "${Yellow}[!] Hindi na-download ang panelsub. Mamaya: myscript-update${NC}"
+fi
+if gh_get https://raw.githubusercontent.com/noelrubio143/xrayonly/main/panel-install.sh /root/panel-install.sh \
+    && sed -i 's/\r$//' /root/panel-install.sh; then
+    bash /root/panel-install.sh \
+        || echo -e "${Yellow}[!] Hindi na-install ang trial panel. Mamaya: myscript-install panel${NC}"
+else
+    echo -e "${Yellow}[!] Hindi na-download ang panel-install.sh. Mamaya: myscript-install panel${NC}"
+fi
+rm -f /root/panel-install.sh
+# ===============================================================
+
 # ===== APPLY NOW (awtomatiko) =====
 # Auto-restart (Restart=always) ng lahat ng service at reboot 4AM. Dito na ito ina-apply kaya hindi na kailangang i-run nang manual.
 # Naka-install din bilang `apply-now` para pwedeng i-run ulit kahit kailan.
@@ -185,6 +217,10 @@ systemctl is-active --quiet xray && echo "✓ Xray: OK" || echo "✗ Xray: FAILE
 # Check gomux edge
 systemctl is-active --quiet gomux && echo "✓ gomux: OK" || echo "✗ gomux: FAILED"
 
+# Check trial panel + subscriber gate
+systemctl is-active --quiet trial-portal && echo "✓ Trial panel: OK" || echo "✗ Trial panel: FAILED (i-run: myscript-install panel)"
+grep -q '^PANEL_SECRET=' /etc/trial-portal.secret 2>/dev/null && echo "✓ Subscriber gate: ON" || echo "✗ Subscriber gate: OFF (i-type: panelsub)"
+
 # Check Apply Now (auto-restart / reboot 4AM)
 [ -f /etc/myscript-apply-now ] && echo "✓ Apply Now: OK" || echo "✗ Apply Now: HINDI na-apply (i-run: apply-now)"
 
@@ -193,7 +229,7 @@ echo -e "${Green}✓ Installation complete!${NC}"
 echo ""
 
 # Cleanup and reboot
-rm -f /root/setup1.sh /root/base.sh /root/ins-xray.sh /root/ins-gomux.sh /root/get-ssl.sh
+rm -f /root/panel-install.sh /root/setup1.sh /root/base.sh /root/ins-xray.sh /root/ins-gomux.sh /root/get-ssl.sh
 echo "All services configured. Auto reboot in 10 seconds..."
 sleep 10
 reboot

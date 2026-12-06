@@ -1,13 +1,13 @@
 #!/bin/bash
 ###############################################################################
-# myscript-uninstall  -  tanggalin ang na-install ng MYSCRIPT (Xray + gomux + Slipstream)
+# myscript-uninstall  -  tanggalin ang na-install ng MYSCRIPT (Xray + gomux + Slipstream + panel)
 #
 #   myscript-uninstall              (piliin: bawat component o LAHAT)
-#   myscript-uninstall xray         (isang component lang: xray gomux slipstream)
+#   myscript-uninstall xray         (isang component lang: xray gomux slipstream panel)
 #   myscript-uninstall all          (LAHAT, may tanong at kumpirmasyon)
 #   myscript-uninstall --yes        (walang tanong; packages HINDI buburahin)
 #   myscript-uninstall --packages   (burahin din ang chrony/vnstat/etc.)
-#   myscript-uninstall --full       (burahin din ang installer at backup)
+#   myscript-uninstall --full       (burahin din ang installer, backup, panel secret at panel data)
 #   myscript-uninstall --dry-run    (ipakita lang ang gagawin, walang babaguhin)
 #
 # Pagkatapos: ibalik anumang oras gamit ang  myscript-install
@@ -20,7 +20,7 @@ NOARGS=0; [ $# -eq 0 ] && NOARGS=1
 for a in "$@"; do
     case "$a" in
         all)        WANT_ALL=1 ;;
-        xray|gomux|slipstream) COMPS+=("$a") ;;
+        xray|gomux|slipstream|panel) COMPS+=("$a") ;;
         --dry-run)  DRY=1 ;;
         --yes|-y)   YES=1 ;;
         --packages) DEL_PACKAGES=y ;;
@@ -62,6 +62,15 @@ comp_gomux() {
     run systemctl daemon-reload
     ok "gomux tinanggal"
 }
+comp_panel() {
+    info "Tinatanggal ang trial panel..."
+    run systemctl stop trial-portal; run systemctl disable trial-portal
+    run rm -f /etc/systemd/system/trial-portal.service
+    run rm -rf /etc/systemd/system/trial-portal.service.d /opt/trial-portal
+    run rm -f /usr/bin/panelsub
+    run systemctl daemon-reload
+    ok "Trial panel tinanggal (naiwan ang /etc/trial-portal.secret at /var/lib/trial-portal; --full sa full uninstall para burahin)"
+}
 comp_tunnel() {   # comp_tunnel <script path> <label> <menu option>
     if [ -x "$1" ]; then
         echo -e "${Yellow}Bubuksan ang menu ng $2. Piliin ang option $3 (Uninstall).${NC}"
@@ -76,6 +85,7 @@ do_component() {
         xray)       confirm "Tanggalin ang Xray (mawawala ang config at accounts nito)?" && comp_xray ;;
         gomux)      confirm "Tanggalin ang gomux (80/443)?"     && comp_gomux ;;
         slipstream) comp_tunnel /usr/local/bin/slipstream-rust-deploy "Slipstream" 2 ;;
+        panel)      confirm "Tanggalin ang trial panel?"        && comp_panel ;;
     esac
 }
 if [ ${#COMPS[@]} -gt 0 ] && [ "$WANT_ALL" != 1 ]; then
@@ -88,14 +98,16 @@ if [ "$NOARGS" = 1 ]; then
     echo " 1) Xray (vless / vmess / trojan)"
     echo " 2) gomux (80/443 edge)"
     echo " 3) Slipstream (DNS tunnel)"
-    echo " 4) LAHAT (buong uninstall)"
+    echo " 4) Trial panel"
+    echo " 5) LAHAT (buong uninstall)"
     echo " 0) Cancel"
     read -rp " Piliin: " pick
     case "$pick" in
         1) do_component xray; exit 0 ;;
         2) do_component gomux; exit 0 ;;
         3) do_component slipstream; exit 0 ;;
-        4) ;;
+        4) do_component panel; exit 0 ;;
+        5) ;;
         *) exit 0 ;;
     esac
 fi
@@ -104,7 +116,7 @@ fi
 if [ "$YES" != 1 ] && [ "$DRY" != 1 ]; then
     clear
     echo -e "${Red}════════════ MYSCRIPT UNINSTALL ════════════${NC}"
-    echo "Tatanggalin ang: xray, gomux, slipstream, lahat ng menu command,"
+    echo "Tatanggalin ang: xray, gomux, slipstream, trial panel, lahat ng menu command,"
     echo "domain/cert, at ang araw-araw na 4AM reboot (cron)."
     echo "Ibabalik: timezone at iptables sa estado BAGO ang install."
     echo
@@ -183,7 +195,8 @@ run rm -rf /etc/xray /etc/v2ray /var/log/xray /var/run/xray /root/domain /root/s
 run rm -rf /home/vps
 run rm -rf /etc/slipstream-rust /etc/vaydns /etc/soar
 run rm -rf /opt/slipstream-rust /opt/vaydns /opt/trial-portal
-run rm -f  /root/setup1.sh /root/ins-*.sh /root/base.sh /root/get-ssl.sh
+run rm -f  /root/setup1.sh /root/ins-*.sh /root/base.sh /root/get-ssl.sh /root/panel-install.sh
+run rm -f /usr/bin/panelsub /etc/logrotate.d/xray-access
 ok "Mga file tinanggal"
 
 # --------------------------------------------------- 4. ibalik ang system files
@@ -232,6 +245,8 @@ fi
 # ----------------------------------------------------------- 7. token / installer
 if [ "$FULL" = 1 ]; then
     info "Binubura ang token, installer at backup..."
+    run rm -f /etc/trial-portal.secret /etc/trial-portal.backend
+    run rm -rf /var/lib/trial-portal
     run rm -f /etc/myscript.token /usr/local/lib/ghget.sh /usr/local/bin/myscript-install /usr/local/bin/myscript-update
     run rm -rf "$BK"
     run rm -f /usr/local/bin/myscript-uninstall

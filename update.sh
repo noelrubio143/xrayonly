@@ -17,7 +17,7 @@
 #                                   -> myscript-install / myscript-uninstall /
 #                                      myscript-update / apply-now / ghget.sh
 # Hindi ginagalaw (install-only o config): setup1.sh, swap.sh, ins-*.sh,
-# base/, README, atbp.
+# panel-install.sh, server.py, panel.html, index.html, servers.json, base/, README, atbp.
 #
 # Para sa file na hindi pasok sa convention, gumawa ng `update.map` sa root ng
 # repo. Isang linya bawat file:   <path sa repo>  <destination>  [mode]

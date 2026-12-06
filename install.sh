@@ -4,7 +4,7 @@
 #
 #   myscript-install               (piliin sa listahan)
 #   myscript-install full          (buong install = setup1.sh)
-#   myscript-install xray          (isang component: xray gomux slipstream)
+#   myscript-install xray          (isang component: xray gomux slipstream panel)
 #
 # Public repo: walang token na kailangan. Tanggalin: myscript-uninstall [component]
 ###############################################################################
@@ -47,6 +47,9 @@ install_comp() {
                     fi
                     run_script xray/ins-gomux.sh ;;
         slipstream) tunnel slip/slipstream-rust-deploy.sh /usr/local/bin/slipstream-rust-deploy "Slipstream" ;;
+        panel)      need_base || return 1
+                    fetch menu/panelsub.sh /usr/bin/panelsub && chmod +x /usr/bin/panelsub
+                    run_script panel-install.sh ;;
         *) echo "Unknown component: $1"; return 1 ;;
     esac
 }
@@ -61,13 +64,15 @@ echo -e "${Blue}════════════ MYSCRIPT INSTALL ═══�
 echo " 1) Xray (vless / vmess / trojan)"
 echo " 2) gomux (80/443 edge)"
 echo " 3) Slipstream (DNS tunnel -> Xray)"
-echo " 4) FULL install / update (lahat)"
+echo " 4) Trial panel (Xray only) + backend API"
+echo " 5) FULL install / update (lahat)"
 echo " 0) Cancel"
 read -rp " Piliin: " pick
 case "$pick" in
     1) install_comp xray ;;
     2) install_comp gomux ;;
     3) install_comp slipstream ;;
-    4) install_comp full ;;
+    4) install_comp panel ;;
+    5) install_comp full ;;
     *) exit 0 ;;
 esac
