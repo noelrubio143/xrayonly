@@ -123,6 +123,7 @@ echo -e "\e[1;33m -------------------------------------------------\e[0m"
 svc_line "XRAY (Vless/Vmess/Tr)" xray
 svc_line "gomux (80/443 edge)"  gomux
 opt_line "Slipstream (all)"     slipstream-rust-all
+opt_line "Trial portal"         trial-portal
 svc_line "Crons"                cron
 svc_line "Vnstat"               vnstat
 apply_line
