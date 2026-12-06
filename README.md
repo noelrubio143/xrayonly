@@ -124,3 +124,8 @@ Ito ang mga file na kinukuha ng installer. Kailangang nandito lahat sa release n
 1. Sa GitHub: folder na `upload/` > Add file > Upload files, ilagay ang zip (hal. `xrayonly-main.zip`), Commit.
 2. Kusang ina-unzip ng workflow (`.github/workflows/upload.yml`) at pinapalitan ang laman ng repo, kasama ang pagbura ng mga file na wala na sa zip. Tingnan ang takbo sa Actions tab.
 3. Hanggang mga 5 minuto bago lumabas ang bagong commit sa raw.githubusercontent.com, bago mag-`myscript-update`.
+
+
+#[Lease bug host - kumuha / mag-renew ng account kahit WALANG DATA]
+Sa Manager, sa dynamic profile, ilagay ang **Lease bug host** (hal. `bug.example.com`). Kapag walang tunnel at walang data, ang app ay kokonekta sa IP ng VPS sa port 80 na may `Host: bug.example.com`, at dadaan ang `/api/lease` at `/api/account-token` sa gomux papunta sa trial portal (127.0.0.1:8090). Ang portal ang magpapasa ng `account-token` sa subscription backend (rate limit 30/min/IP: `RELAY_PER_IP_MIN`).
+Kailangan: bagong `server.py` (`myscript-update` o `myscript-install panel`) at ma-rebuild ang gomux (`myscript-install gomux`), isang beses lang.

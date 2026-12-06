@@ -13,6 +13,9 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlsplit, parse_qs
 
 BIND, PORT = os.environ.get("BIND", "127.0.0.1"), int(os.environ.get("PORT", 8090))
+# Extra names/IPs a lease token may be issued for (comma separated). Normally not needed: the VPS public IP is auto-detected.
+LEASE_HOSTS = [x.strip().lower() for x in os.environ.get("LEASE_HOSTS", "").split(",") if x.strip()]
+RELAY_PER_IP_MIN = int(os.environ.get("RELAY_PER_IP_MIN", 30))   # /api/account-token relay: requests per minute per client IP; 0 = off
 DB_FILE = os.environ.get("DB_FILE", "/var/lib/trial-portal/db.json")
 XRAY_CONF = os.environ.get("XRAY_CONF", "/etc/xray/config.json")
 DOMAIN_FILE = os.environ.get("DOMAIN_FILE", "/etc/xray/domain")
@@ -97,6 +100,7 @@ def backend_active(uid):
     if not ok: why("subscription not active for %s" % uid[:8])
     return ok
 sess_lock = threading.Lock()
+relay_lock = threading.Lock(); relay_hits = {}
 DENY_HTML = ("<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
              "<title>Subscribers only</title><body style='font-family:system-ui;background:#0f1115;color:#f2f2f2;"
              "display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px'>"
@@ -533,7 +537,7 @@ def host_ok(h, hdr_host):
     h = str(h or "").strip().lower()
     if not h: return False
     dom = domain().lower()
-    ok = {x for x in (dom, xray_host(dom).lower(), _pubip["v"].lower(), str(hdr_host or "").split(":")[0].lower()) if x}
+    ok = {x for x in (dom, xray_host(dom).lower(), _pubip["v"].lower(), str(hdr_host or "").split(":")[0].lower(), *LEASE_HOSTS) if x}
     return h in ok
 
 def use_nonce(d, now):
@@ -708,11 +712,38 @@ class H(BaseHTTPRequestHandler):
         plain = {"user": user, "password": pw, "uuid": u, "ttl": int(life), "renewIn": max(30, int(life / 2))}
         self.send(200, json.dumps(seal_for(epk, json.dumps(plain), dev)))
 
+    def relay_token(self):
+        """POST /api/account-token: hands the app's signed request to the subscription backend and returns its answer.
+        This lets a phone with NO data reach the backend through a zero-rated bug host that points at this VPS
+        (gomux forwards /api/lease and /api/account-token on :80/:443 to this portal). It adds no trust: the backend
+        still checks the subscription and the Keystore signature, and the token it returns only works for one host
+        and one one-time app key. Fixed path, fixed backend, small body, rate limited."""
+        if not BACKEND_URL: return self.err(501, "Not enabled")
+        if not self.headers.get("Content-Type", "").startswith("application/json"): return self.err(400, "Bad request")
+        ip = self.ip(); now = time.time()
+        if RELAY_PER_IP_MIN:
+            with relay_lock:
+                hits = [t for t in relay_hits.get(ip, []) if t > now - 60]
+                if len(hits) >= RELAY_PER_IP_MIN: relay_hits[ip] = hits; return self.err(429, "Too many requests. Try again in a minute.")
+                hits.append(now); relay_hits[ip] = hits
+                if len(relay_hits) > 5000: relay_hits.clear()
+        try: raw = self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096))
+        except Exception: return self.err(400, "Bad request")
+        import urllib.request, urllib.error
+        rq = urllib.request.Request(BACKEND_URL + "/api/account-token", data=raw, method="POST",
+                                    headers={"Content-Type": "application/json", "User-Agent": "amber-relay/1", "X-Forwarded-For": ip})
+        try:
+            with urllib.request.urlopen(rq, timeout=15) as r: code, data = r.status, r.read(65536)
+        except urllib.error.HTTPError as e: code, data = e.code, e.read(65536)
+        except Exception as ex: why("relay: %r" % ex); return self.err(502, "Backend unreachable")
+        self.send(code, data)
+
     def do_POST(self):
         if self.path.split("?")[0] == "/api/lease":
             req = self.body()
             if req is None: return self.err(400, "Bad request")
             return self.lease(req)
+        if self.path.split("?")[0] == "/api/account-token": return self.relay_token()
         if not self.gate(): return
         req = self.body()
         if req is None: return self.err(400, "Bad request")
